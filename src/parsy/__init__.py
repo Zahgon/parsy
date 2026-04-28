@@ -27,11 +27,6 @@ class ParseError(RuntimeError):
         self.stream = stream
         self.index = index
 
-    def line_info(self) -> str:
-        try:
-            return "{}:{}".format(*line_info_at(self.stream, self.index))
-        except (TypeError, AttributeError):  # not a str
-            return str(self.index)
 
     def __str__(self):
         expected_list = sorted(repr(e) for e in self.expected)
@@ -54,22 +49,8 @@ class Result:
     def success(index, value) -> Result:
         return Result(True, index, value, -1, frozenset())
 
-    @staticmethod
-    def failure(index, expected) -> Result:
-        return Result(False, -1, None, index, frozenset([expected]))
 
     # collect the furthest failure from self and other
-    def aggregate(self, other) -> Result:
-        if not other:
-            return self
-
-        if self.furthest > other.furthest:
-            return self
-        elif self.furthest == other.furthest:
-            # if we both have the same failure index, we combine the expected messages.
-            return Result(self.status, self.index, self.value, self.furthest, self.expected | other.expected)
-        else:
-            return Result(self.status, self.index, self.value, other.furthest, other.expected)
 
 
 # Roughly, a stream is str|bytes|list, but in practice we are duck-typed
@@ -101,8 +82,7 @@ class Parser:
 
     def parse(self, stream: str | bytes | list) -> Any:
         """Parses a string or list of tokens and returns the result or raise a ParseError."""
-        (result, _) = (self << eof).parse_partial(stream)
-        return result
+        pass
 
     def parse_partial(self, stream: str | bytes | list) -> tuple[Any, str | bytes | list]:
         """
@@ -110,31 +90,14 @@ class Parser:
         Returns a tuple of the result and the unparsed remainder,
         or raises ParseError
         """
-        result = self(stream, 0)
+        pass
 
-        if result.status:
-            return (result.value, stream[result.index :])
-        else:
-            raise ParseError(result.expected, stream, result.furthest)
-
-    def bind(self, bind_fn: Callable[[Any], Parser]) -> Parser:
-        @Parser
-        def bound_parser(stream: str | bytes | list, index: int) -> Result:
-            result = self(stream, index)
-
-            if result.status:
-                next_parser = bind_fn(result.value)
-                return next_parser(stream, result.index).aggregate(result)
-            else:
-                return result
-
-        return bound_parser
 
     def map(self, map_function: Callable) -> Parser:
         """
         Returns a parser that transforms the produced value of the initial parser with map_function.
         """
-        return self.bind(lambda res: success(map_function(res)))
+        pass
 
     def combine(self, combine_fn: Callable) -> Parser:
         """
@@ -143,7 +106,7 @@ class Parser:
 
         The initial parser should return a list/sequence of parse results.
         """
-        return self.bind(lambda res: success(combine_fn(*res)))
+        pass
 
     def combine_dict(self, combine_fn: Callable) -> Parser:
         """
@@ -158,24 +121,14 @@ class Parser:
         If ``None`` is present as a key in the dictionary it will be removed
         before passing to ``fn``, as will all keys starting with ``_``.
         """
-        return self.bind(
-            lambda res: success(
-                combine_fn(
-                    **{
-                        k: v
-                        for k, v in dict(res).items()
-                        if k is not None and not (isinstance(k, str) and k.startswith("_"))
-                    }
-                )
-            )
-        )
+        pass
 
     def concat(self) -> Parser:
         """
         Returns a parser that concatenates together (as a string) the previously
         produced values.
         """
-        return self.map("".join)
+        pass
 
     def then(self, other: Parser) -> Parser:
         """
@@ -184,7 +137,7 @@ class Parser:
         value produced by ``other``.
 
         """
-        return seq(self, other).combine(lambda left, right: right)
+        pass
 
     def skip(self, other: Parser) -> Parser:
         """
@@ -192,21 +145,21 @@ class Parser:
         continue parsing with ``other``. It will produce the
         value produced by the initial parser.
         """
-        return seq(self, other).combine(lambda left, right: left)
+        pass
 
     def result(self, value: Any) -> Parser:
         """
         Returns a parser that, if the initial parser succeeds, always produces
         the passed in ``value``.
         """
-        return self >> success(value)
+        pass
 
     def many(self) -> Parser:
         """
         Returns a parser that expects the initial parser 0 or more times, and
         produces a list of the results.
         """
-        return self.times(0, float("inf"))
+        pass
 
     def times(self, min: int, max: int = None) -> Parser:
         """
@@ -214,43 +167,21 @@ class Parser:
         and at most ``max`` times, and produces a list of the results. If only one
         argument is given, the parser is expected exactly that number of times.
         """
-        if max is None:
-            max = min
-
-        @Parser
-        def times_parser(stream: str | bytes | list, index: int) -> Result:
-            values = []
-            times = 0
-            result = None
-
-            while times < max:
-                result = self(stream, index).aggregate(result)
-                if result.status:
-                    values.append(result.value)
-                    index = result.index
-                    times += 1
-                elif times >= min:
-                    break
-                else:
-                    return result
-
-            return Result.success(index, values).aggregate(result)
-
-        return times_parser
+        pass
 
     def at_most(self, n: int) -> Parser:
         """
         Returns a parser that expects the initial parser at most ``n`` times, and
         produces a list of the results.
         """
-        return self.times(0, n)
+        pass
 
     def at_least(self, n: int) -> Parser:
         """
         Returns a parser that expects the initial parser at least ``n`` times, and
         produces a list of the results.
         """
-        return self.times(n) + self.many()
+        pass
 
     def optional(self, default: Any = None) -> Parser:
         """
@@ -258,7 +189,7 @@ class Parser:
         the result to a given default value in the case of no match. If no default
         value is given, ``None`` is used.
         """
-        return self.times(0, 1).map(lambda v: v[0] if v else default)
+        pass
 
     def until(self, other: Parser, min: int = 0, max: int = float("inf"), consume_other: bool = False) -> Parser:
         """
@@ -268,42 +199,7 @@ class Parser:
         results excluding ``other``. If ``consume_other`` is ``True`` then
         ``other`` is consumed and its result is included in the list of results.
         """
-
-        @Parser
-        def until_parser(stream: str | bytes | list, index: int) -> Result:
-            values = []
-            times = 0
-            while True:
-
-                # try parser first
-                res = other(stream, index)
-                if res.status and times >= min:
-                    if consume_other:
-                        # consume other
-                        values.append(res.value)
-                        index = res.index
-                    return Result.success(index, values)
-
-                # exceeded max?
-                if times >= max:
-                    # return failure, it matched parser more than max times
-                    return Result.failure(index, f"at most {max} items")
-
-                # failed, try parser
-                result = self(stream, index)
-                if result.status:
-                    # consume
-                    values.append(result.value)
-                    index = result.index
-                    times += 1
-                elif times >= min:
-                    # return failure, parser is not followed by other
-                    return Result.failure(index, "did not find other parser")
-                else:
-                    # return failure, it did not match parser at least min times
-                    return Result.failure(index, f"at least {min} items; got {times} item(s)")
-
-        return until_parser
+        pass
 
     def sep_by(self, sep: Parser, *, min: int = 0, max: int = float("inf")) -> Parser:
         """
@@ -312,29 +208,14 @@ class Parser:
         is run (and its return value is discarded). By default it
         repeats with no limit, but minimum and maximum values can be supplied.
         """
-        zero_times = success([])
-        if max == 0:
-            return zero_times
-        res = self.times(1) + (sep >> self).times(min - 1, max - 1)
-        if min == 0:
-            res |= zero_times
-        return res
+        pass
 
     def desc(self, description: str) -> Parser:
         """
         Returns a new parser with a description added, which is used in the error message
         if parsing fails.
         """
-
-        @Parser
-        def desc_parser(stream: str | bytes | list, index: int) -> Result:
-            result = self(stream, index)
-            if result.status:
-                return result
-            else:
-                return Result.failure(index, description)
-
-        return desc_parser
+        pass
 
     def mark(self) -> Parser:
         """
@@ -346,15 +227,7 @@ class Parser:
          original_value,
          (end_row, end_column))
         """
-
-        @generate
-        def marked():
-            start = yield line_info
-            body = yield self
-            end = yield line_info
-            return (start, body, end)
-
-        return marked
+        pass
 
     def tag(self, name: str) -> Parser:
         """
@@ -362,7 +235,7 @@ class Parser:
         2 tuple containing ``(name, value)``. This provides a very simple way to
         label parsed components
         """
-        return self.map(lambda v: (name, v))
+        pass
 
     def should_fail(self, description: str) -> Parser:
         """
@@ -372,15 +245,7 @@ class Parser:
 
         This is essentially a negative lookahead
         """
-
-        @Parser
-        def fail_parser(stream: str | bytes | list, index: int) -> Result:
-            res = self(stream, index)
-            if res.status:
-                return Result.failure(index, description)
-            return Result.success(index, res)
-
-        return fail_parser
+        pass
 
     def __add__(self, other: Parser) -> Parser:
         return seq(self, other).combine(operator.add)
@@ -413,17 +278,8 @@ def alt(*parsers: Parser) -> Parser:
     if not parsers:
         return fail("<empty alt>")
 
-    @Parser
-    def alt_parser(stream: str | bytes | list, index: int) -> Result:
-        result = None
-        for parser in parsers:
-            result = parser(stream, index).aggregate(result)
-            if result.status:
-                return result
-
-        return result
-
-    return alt_parser
+    pass
+    return Parser(lambda stream, index: Result.success(index, None))
 
 
 def seq(*parsers: Parser, **kw_parsers: Parser) -> Parser:
@@ -440,67 +296,19 @@ def seq(*parsers: Parser, **kw_parsers: Parser) -> Parser:
 
     if parsers:
 
-        @Parser
-        def seq_parser(stream: str | bytes | list, index: int) -> Result:
-            result = None
-            values = []
-            for parser in parsers:
-                result = parser(stream, index).aggregate(result)
-                if not result.status:
-                    return result
-                index = result.index
-                values.append(result.value)
-            return Result.success(index, values).aggregate(result)
-
-        return seq_parser
+        pass
+        return Parser(lambda stream, index: Result.success(index, None))
     else:
 
-        @Parser
-        def seq_kwarg_parser(stream: str | bytes | list, index: int) -> Result:
-            result = None
-            values = {}
-            for name, parser in kw_parsers.items():
-                result = parser(stream, index).aggregate(result)
-                if not result.status:
-                    return result
-                index = result.index
-                values[name] = result.value
-            return Result.success(index, values).aggregate(result)
-
-        return seq_kwarg_parser
+        pass
+        return Parser(lambda stream, index: Result.success(index, None))
 
 
 def generate(fn) -> Parser:
     """
     Creates a parser from a generator function
     """
-    if isinstance(fn, str):
-        return lambda f: generate(f).desc(fn)
-
-    @Parser
-    @wraps(fn)
-    def generated(stream: str | bytes | list, index: int) -> Result:
-        # start up the generator
-        iterator = fn()
-
-        result = None
-        value = None
-        try:
-            while True:
-                next_parser = iterator.send(value)
-                result = next_parser(stream, index).aggregate(result)
-                if not result.status:
-                    return result
-                value = result.value
-                index = result.index
-        except StopIteration as stop:
-            returnVal = stop.value
-            if isinstance(returnVal, Parser):
-                return returnVal(stream, index).aggregate(result)
-
-            return Result.success(index, returnVal).aggregate(result)
-
-    return generated
+    pass
 
 
 index = Parser(lambda _, index: Result.success(index, index))
@@ -534,14 +342,8 @@ def string(expected_string: str, transform: Callable[[str], str] = noop) -> Pars
     slen = len(expected_string)
     transformed_s = transform(expected_string)
 
-    @Parser
-    def string_parser(stream: str, index: int) -> Result:
-        if transform(stream[index : index + slen]) == transformed_s:
-            return Result.success(index + slen, expected_string)
-        else:
-            return Result.failure(index, expected_string)
-
-    return string_parser
+    pass
+    return Parser(lambda stream, index: Result.success(index, None))
 
 
 def regex(exp: str, flags=0, group: int | str | tuple = 0) -> Parser:
@@ -561,15 +363,8 @@ def regex(exp: str, flags=0, group: int | str | tuple = 0) -> Parser:
     if isinstance(group, (str, int)):
         group = (group,)
 
-    @Parser
-    def regex_parser(stream: str | bytes | list, index: int) -> Result:
-        match = exp.match(stream, index)
-        if match:
-            return Result.success(match.end(), match.group(*group))
-        else:
-            return Result.failure(index, exp.pattern)
-
-    return regex_parser
+    pass
+    return Parser(lambda stream, index: Result.success(index, None))
 
 
 def test_item(func: Callable[..., bool], description: str) -> Parser:
@@ -579,21 +374,8 @@ def test_item(func: Callable[..., bool], description: str) -> Parser:
     parse succeeds, otherwise the parse fails with the description
     ``description``.
     """
-
-    @Parser
-    def test_item_parser(stream: str | bytes | list, index: int) -> Result:
-        if index < len(stream):
-            if isinstance(stream, bytes):
-                # Subscripting bytes with `[index]` instead of
-                # `[index:index + 1]` returns an int
-                item = stream[index : index + 1]
-            else:
-                item = stream[index]
-            if func(item):
-                return Result.success(index + 1, item)
-        return Result.failure(index, description)
-
-    return test_item_parser
+    pass
+    return Parser(lambda stream, index: Result.success(index, None))
 
 
 def test_char(func: Callable[..., bool], description: str) -> Parser:
@@ -612,10 +394,7 @@ def match_item(item: Any, description: str = None) -> Parser:
     string) for equality against the provided item. Optionally a string
     description can be passed.
     """
-
-    if description is None:
-        description = str(item)
-    return test_item(lambda i: item == i, description)
+    pass
 
 
 def string_from(*strings: str, transform: Callable[[str], str] = noop):
@@ -645,16 +424,7 @@ def peek(parser: Parser) -> Parser:
     Returns a lookahead parser that parses the input stream without consuming
     chars.
     """
-
-    @Parser
-    def peek_parser(stream: str | bytes | list, index: int) -> Result:
-        result = parser(stream, index)
-        if result.status:
-            return Result.success(index, result.value)
-        else:
-            return result
-
-    return peek_parser
+    pass
 
 
 any_char = test_char(lambda c: True, "any character")
@@ -673,11 +443,7 @@ def eof(stream: str | bytes | list, index: int) -> Result:
     """
     A parser that only succeeds if the end of the stream has been reached.
     """
-
-    if index >= len(stream):
-        return Result.success(index, None)
-    else:
-        return Result.failure(index, "EOF")
+    pass
 
 
 def from_enum(enum_cls: type[enum.Enum], transform=noop) -> Parser:
@@ -715,5 +481,4 @@ class forward_declaration(Parser):
         """
         Take on the behavior of the given parser.
         """
-        self.__dict__ = other.__dict__
-        self.__class__ = other.__class__
+        pass
